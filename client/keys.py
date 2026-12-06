@@ -3,6 +3,7 @@ import os
 from nacl.signing import SigningKey
 
 ROLES = ["MAKER", "ROB", "KIM", "JIMMY", "WORKSHOP", "DEVICE"]
+EXTRA_BUYERS = ["HARRY"]  # optional extra demo buyers, added later with add_buyer.py
 
 # Which network the scripts talk to. In PowerShell:  $env:CONVEX_NETWORK="testnet"
 # local (default) uses .env and your laptop's peer; testnet uses .env.testnet and the public test network.
@@ -29,7 +30,7 @@ def load_env(path=ENV_PATH):
                     out[k.strip()] = v.strip()
     # Hosted deployments have no .env file: take the PUBLIC settings from environment variables.
     # Seeds (private keys) are never read from the environment, so a hosted API cannot sign.
-    for name in ["FACTORY_ADDRESS", "CONVEX_API"] + [f"{r}_ADDRESS" for r in ROLES]:
+    for name in ["FACTORY_ADDRESS", "CONVEX_API"] + [f"{r}_ADDRESS" for r in ROLES + EXTRA_BUYERS]:
         if name not in out and os.environ.get(name):
             out[name] = os.environ[name].strip()
     return out

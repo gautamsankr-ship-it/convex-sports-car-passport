@@ -19,7 +19,7 @@ from translate import (compliance_from_passport, describe_compliance, describe_e
                        describe_passport, describe_quote)
 
 
-OWNER_ROLES = ("ROB", "JIMMY")
+OWNER_ROLES = ("ROB", "JIMMY", "HARRY")
 BUILD_STATUSES = ("IN-BUILD", "INSPECTED", "READY")
 
 
@@ -45,7 +45,7 @@ class CarRoleIn(BaseModel):
 
 def role_names(env):
     labels = {"MAKER": "Alice (maker)", "ROB": "Rob", "KIM": "Kim (attester)",
-              "JIMMY": "Jimmy", "WORKSHOP": "Workshop", "DEVICE": "Device"}
+              "JIMMY": "Jimmy", "HARRY": "Harry", "WORKSHOP": "Workshop", "DEVICE": "Device"}
     return {int(env[f"{r}_ADDRESS"]): n for r, n in labels.items() if f"{r}_ADDRESS" in env}
 
 
@@ -166,7 +166,11 @@ def add_demo_routes(app, factory, names):
     @app.get("/demo/roles")
     def roles():
         out = [{"role": "MAKER", "address": factory.addr("MAKER")}]
-        out += [{"role": r, "address": factory.addr(r)} for r in OWNER_ROLES]
+        for r in OWNER_ROLES:
+            try:
+                out.append({"role": r, "address": factory.addr(r)})
+            except KeyError:  # an optional buyer such as HARRY that has not been created
+                pass
         for o in out:
             o["name"] = names.get(o["address"], o["role"].title())
         return out
