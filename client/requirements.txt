@@ -1,0 +1,8 @@
+requests
+pynacl
+fastapi
+uvicorn
+httpx
+pytest
+openpyxl
+fpdf2

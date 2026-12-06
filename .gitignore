@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+client/.env.*
+!client/.env.example
+*.key
+__pycache__/
+.ipynb_checkpoints/
+client/body.json
+client/body.cvx
+.pytest_cache/
+.pytest_tmp/
+client/.pytest_tmp/

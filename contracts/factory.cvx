@@ -1,0 +1,344 @@
+(defn sports-car-factory
+  ^{:doc "Limited-edition sports car factory. Final version with a digital car passport."}
+  [cfg]
+  `(do
+     (import convex.asset :as asset)
+     (import asset.nft.basic :as nft)
+     (def owner *caller*)
+     (def cfg ~cfg)
+     (def lock-ms (get cfg :lock-ms (* (get cfg :lock-months) 2592000000)))
+     (def counter 0)
+     (def cars {})
+     (def allowed #{})
+     (def workshops #{})
+     (def devices #{})
+     (def attesters #{})
+     (def earned 0)
+     (def paused false)
+     (def next-status {:ORDERED :IN-BUILD :IN-BUILD :INSPECTED :INSPECTED :READY})
+     (def kinds [:MOT :ROAD-TAX :INSURANCE])
+
+     (defn chassis-of [serial] (str "CH-" (+ 1000 serial)))
+
+     (defn price-of
+       ^{:doc "Public: base price plus the chosen option prices." :callable true}
+       [chosen]
+       (reduce (fn [total k]
+                 (let [p (get (get cfg :options) k)]
+                   (when (nil? p) (fail :ARGUMENT "Unknown option"))
+                   (+ total p)))
+               (get cfg :base-price)
+               chosen))
+
+     (defn money [chosen]
+       (let [price (price-of chosen)
+             vat (quot (* price (get cfg :vat-pct)) 100)
+             delivery (get cfg :delivery-fee)
+             total (+ price vat delivery)]
+         {:price price :vat vat :delivery delivery :total total
+          :deposit (quot (* total (get cfg :deposit-pct)) 100)}))
+
+     (defn quote-car
+       ^{:doc "Public: price, VAT, delivery, total and deposit for the chosen options." :callable true}
+       [chosen]
+       (money chosen))
+
+     (defn edition-status
+       ^{:doc "Public: model, edition size, cars ordered, remaining, showpiece present, paused." :callable true}
+       []
+       {:model (get cfg :model)
+        :edition-size (get cfg :edition-size)
+        :sold counter
+        :remaining (- (get cfg :edition-size) counter)
+        :showpiece (contains-key? cars 0)
+        :paused paused})
+
+     (defn allow-buyer
+       ^{:doc "Owner only: approve a buyer's address." :callable true}
+       [buyer]
+       (when-not (= *caller* owner) (fail :TRUST "Only the owner can approve buyers"))
+       (def allowed (conj allowed buyer))
+       true)
+
+     (defn approve-workshop
+       ^{:doc "Owner only: approve a workshop to write service entries." :callable true}
+       [workshop]
+       (when-not (= *caller* owner) (fail :TRUST "Only the owner can approve workshops"))
+       (def workshops (conj workshops workshop))
+       true)
+
+     (defn approve-device
+       ^{:doc "Owner only: approve a device to submit odometer and fuel readings." :callable true}
+       [device]
+       (when-not (= *caller* owner) (fail :TRUST "Only the owner can approve devices"))
+       (def devices (conj devices device))
+       true)
+
+     (defn approve-attester
+       ^{:doc "Owner only: approve an attester (garage, insurer, scrap yard, licensing bridge)." :callable true}
+       [attester]
+       (when-not (= *caller* owner) (fail :TRUST "Only the owner can approve attesters"))
+       (def attesters (conj attesters attester))
+       true)
+
+     (defn set-paused
+       ^{:doc "Owner only: pause or resume new orders, deliveries and resales. Cancellations still work." :callable true}
+       [flag]
+       (when-not (= *caller* owner) (fail :TRUST "Only the owner can pause the factory"))
+       (def paused flag)
+       flag)
+
+     (defn reserve-showpiece
+       ^{:doc "Owner only, once: create No. 0 (outside the edition limit) and keep it." :callable true}
+       [spec]
+       (when-not (= *caller* owner) (fail :TRUST "Only the owner can reserve the showpiece"))
+       (when (contains-key? cars 0) (fail :STATE "The showpiece already exists"))
+       (let [chassis (chassis-of 0)
+             id (call nft (create {:model (get cfg :model)
+                                   :serial-number 0
+                                   :edition-size (get cfg :edition-size)
+                                   :chassis chassis
+                                   :colour (get spec :colour)
+                                   :trim (get spec :trim)}))]
+         (asset/transfer owner [nft id])
+         (def cars (assoc cars 0 {:nft id :chassis chassis :spec spec :price 0 :status :SHOWPIECE}))
+         id))
+
+     (defn order-car
+       ^{:doc "Approved buyer: order a car with options and pay the deposit as the offer." :callable true}
+       [chosen spec]
+       (when paused (fail :STATE "The factory is paused"))
+       (when-not (contains-key? allowed *caller*) (fail :TRUST "Buyer is not approved"))
+       (when (>= counter (get cfg :edition-size)) (fail :LIMIT "The edition is sold out"))
+       (let [buyer *caller*
+             m (money chosen)
+             serial (inc counter)]
+         (when (< *offer* (get m :deposit)) (fail :FUNDS "Offer at least the deposit"))
+         (accept (get m :deposit))
+         (def counter serial)
+         (def cars (assoc cars serial {:chassis (chassis-of serial) :buyer buyer :options chosen :spec spec
+                                       :money m :deposit-paid (get m :deposit) :status :ORDERED}))
+         serial))
+
+     (defn cancel-order
+       ^{:doc "Buyer: cancel before inspection. The factory keeps the cancellation fee; the rest is refunded." :callable true}
+       [serial]
+       (let [buyer *caller*
+             car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= buyer (get car :buyer)) (fail :TRUST "Only the buyer can cancel"))
+         (when-not (contains-key? #{:ORDERED :IN-BUILD} (get car :status)) (fail :STATE "Too late to cancel"))
+         (let [paid (get car :deposit-paid)
+               fee (quot (* paid (get cfg :cancel-fee-pct 25)) 100)
+               refund (- paid fee)]
+           (def earned (+ earned fee))
+           (def cars (assoc cars serial (assoc car :status :CANCELLED :fee fee :refunded refund)))
+           (transfer buyer refund)
+           refund)))
+
+     (defn set-status
+       ^{:doc "Owner only: move a car to the next build stage." :callable true}
+       [serial status]
+       (when-not (= *caller* owner) (fail :TRUST "Only the owner can change build status"))
+       (let [car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= (get next-status (get car :status)) status) (fail :STATE "Status must follow the build order"))
+         (def cars (assoc cars serial (assoc car :status status)))
+         status))
+
+     (defn take-delivery
+       ^{:doc "Buyer: pay the balance as the offer and receive the car as an NFT." :callable true}
+       [serial]
+       (when paused (fail :STATE "The factory is paused"))
+       (let [buyer *caller*
+             car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= buyer (get car :buyer)) (fail :TRUST "Only the buyer can take delivery"))
+         (when-not (= (get car :status) :READY) (fail :STATE "The car is not ready for delivery"))
+         (let [m (get car :money)
+               due (- (get m :total) (get car :deposit-paid))]
+           (when (< *offer* due) (fail :FUNDS "Offer at least the balance due"))
+           (accept due)
+           (let [id (call nft (create {:model (get cfg :model)
+                                       :serial-number serial
+                                       :edition-size (get cfg :edition-size)
+                                       :chassis (get car :chassis)
+                                       :colour (get (get car :spec) :colour)
+                                       :trim (get (get car :spec) :trim)
+                                       :options (get car :options)}))]
+             (asset/transfer buyer [nft id])
+             (def earned (+ earned (get m :total)))
+             (def cars (assoc cars serial (assoc car :nft id :status :DELIVERED :delivered-at *timestamp*
+                                                  :warranty-until (+ *timestamp* (* (get cfg :warranty-years) 31536000000))
+                                                  :owner buyer
+                                                  :owners [{:owner buyer :at *timestamp* :price (get m :total)}]
+                                                  :listing nil
+                                                  :odometer 0
+                                                  :services-left (get cfg :included-services)
+                                                  :services []
+                                                  :telemetry []
+                                                  :compliance {})))
+             id))))
+
+     (defn list-car
+       ^{:doc "Current owner: list the car for resale at a price, after the lock-in. Offer the NFT to the factory first." :callable true}
+       [serial price]
+       (when paused (fail :STATE "The factory is paused"))
+       (let [car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= (get car :status) :DELIVERED) (fail :STATE "The car is not delivered"))
+         (when-not (= *caller* (get car :owner)) (fail :TRUST "Only the owner can list the car"))
+         (when (< *timestamp* (+ (get car :delivered-at) lock-ms)) (fail :STATE "Resale lock-in has not ended"))
+         (when-not (> price 0) (fail :ARGUMENT "Price must be above zero"))
+         (when-not (asset/owns? *caller* [nft (hash-set (get car :nft))]) (fail :TRUST "You do not hold the NFT"))
+         (def cars (assoc cars serial (assoc car :listing {:price price :seller *caller*})))
+         price))
+
+     (defn cancel-listing
+       ^{:doc "Current owner: withdraw the resale listing." :callable true}
+       [serial]
+       (let [car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= *caller* (get car :owner)) (fail :TRUST "Only the owner can cancel the listing"))
+         (def cars (assoc cars serial (assoc car :listing nil)))
+         true))
+
+     (defn buy-resale
+       ^{:doc "Approved buyer: buy a listed car. Pays the seller less the royalty, moves the NFT, resets compliance." :callable true}
+       [serial]
+       (when paused (fail :STATE "The factory is paused"))
+       (when-not (contains-key? allowed *caller*) (fail :TRUST "Buyer is not approved"))
+       (let [buyer *caller*
+             car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (let [l (get car :listing)]
+           (when (nil? l) (fail :STATE "The car is not for sale"))
+           (let [price (get l :price)
+                 seller (get l :seller)]
+             (when (= buyer seller) (fail :STATE "You cannot buy your own car"))
+             (when (< *offer* price) (fail :FUNDS "Offer at least the asking price"))
+             (accept price)
+             (let [id (get car :nft)
+                   royalty (quot (* price (get cfg :royalty-pct)) 100)]
+               (asset/accept seller [nft (hash-set id)])
+               (asset/transfer buyer [nft (hash-set id)])
+               (transfer seller (- price royalty))
+               (def earned (+ earned royalty))
+               (def cars (assoc cars serial
+                                (assoc car :owner buyer :listing nil :compliance {}
+                                       :owners (conj (get car :owners)
+                                                     {:owner buyer :at *timestamp* :price price :royalty royalty}))))
+               id)))))
+
+     (defn scrap-car
+       ^{:doc "Approved attester: write the car off and burn its NFT. The owner must offer the NFT to the factory first." :callable true}
+       [serial reason]
+       (when-not (contains-key? attesters *caller*) (fail :TRUST "Not an approved attester"))
+       (when-not (contains-key? #{:END-OF-LIFE :TOTAL-LOSS} reason) (fail :ARGUMENT "Unknown reason"))
+       (let [car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= (get car :status) :DELIVERED) (fail :STATE "The car is not delivered"))
+         (let [id (get car :nft)]
+           (asset/accept (get car :owner) [nft (hash-set id)])
+           (asset/burn nft (hash-set id))
+           (def cars (assoc cars serial
+                            (assoc car :status :SCRAPPED :listing nil
+                                   :scrapped {:reason reason :at *timestamp* :by *caller* :odometer (get car :odometer)})))
+           :SCRAPPED)))
+
+     (defn add-service
+       ^{:doc "Approved workshop: log a service with the odometer reading and a note." :callable true}
+       [serial miles note]
+       (when-not (contains-key? workshops *caller*) (fail :TRUST "Not an approved workshop"))
+       (let [car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= (get car :status) :DELIVERED) (fail :STATE "The car is not delivered"))
+         (when (< miles (get car :odometer)) (fail :ODOMETER "Reading cannot go down"))
+         (let [left (get car :services-left)
+               included (> left 0)
+               entry {:at *timestamp* :miles miles :workshop *caller* :note note :included included}
+               new-left (if included (dec left) left)]
+           (def cars (assoc cars serial (assoc car :odometer miles :services-left new-left
+                                                :services (conj (get car :services) entry))))
+           new-left)))
+
+     (defn add-telemetry
+       ^{:doc "Approved device: submit an odometer reading and the fuel used since the last one." :callable true}
+       [serial reading fuel]
+       (when-not (contains-key? devices *caller*) (fail :TRUST "Not an approved device"))
+       (let [car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= (get car :status) :DELIVERED) (fail :STATE "The car is not delivered"))
+         (when (<= fuel 0) (fail :ARGUMENT "Fuel must be above zero"))
+         (when (< reading (get car :odometer)) (fail :ODOMETER "Reading cannot go down"))
+         (let [driven (- reading (get car :odometer))
+               mpg (/ driven fuel)
+               entry {:at *timestamp* :miles-driven driven :fuel fuel :mpg mpg :device *caller*}]
+           (def cars (assoc cars serial (assoc car :odometer reading
+                                                :telemetry (conj (get car :telemetry) entry))))
+           mpg)))
+
+     (defn set-compliance
+       ^{:doc "Approved attester: record or renew an MOT, road tax or insurance certificate with a valid-until time." :callable true}
+       [serial kind valid-until ref]
+       (when-not (contains-key? attesters *caller*) (fail :TRUST "Not an approved attester"))
+       (when-not (contains-key? #{:MOT :ROAD-TAX :INSURANCE} kind) (fail :ARGUMENT "Unknown certificate type"))
+       (let [car (get cars serial)]
+         (when (nil? car) (fail :ARGUMENT "No such car"))
+         (when-not (= (get car :status) :DELIVERED) (fail :STATE "The car is not delivered"))
+         (when-not (> valid-until *timestamp*) (fail :ARGUMENT "Valid-until must be in the future"))
+         (def cars (assoc cars serial
+                          (assoc car :compliance
+                                 (assoc (get car :compliance) kind
+                                        {:valid-until valid-until :ref ref :by *caller* :at *timestamp*}))))
+         kind))
+
+     (defn compliance-status
+       ^{:doc "Public: :VALID, :EXPIRED or :MISSING for MOT, road tax and insurance, judged at the current block time." :callable true}
+       [serial]
+       (let [c (get (get cars serial) :compliance)]
+         (reduce (fn [m k]
+                   (let [e (get c k)]
+                     (assoc m k (if (nil? e)
+                                  :MISSING
+                                  (if (> (get e :valid-until) *timestamp*) :VALID :EXPIRED)))))
+                 {}
+                 kinds)))
+
+     (defn road-legal
+       ^{:doc "Public: true only when MOT, road tax and insurance are all valid now." :callable true}
+       [serial]
+       (let [s (compliance-status serial)]
+         (reduce (fn [ok k] (and ok (= :VALID (get s k)))) true kinds)))
+
+     (defn efficiency
+       ^{:doc "Public: total miles, total fuel and average miles per gallon from telemetry." :callable true}
+       [serial]
+       (let [t (get (get cars serial) :telemetry)
+             miles (reduce (fn [a e] (+ a (get e :miles-driven))) 0 t)
+             fuel (reduce (fn [a e] (+ a (get e :fuel))) 0 t)]
+         {:total-miles miles :total-fuel fuel :avg-mpg (if (> fuel 0) (/ miles fuel) nil)}))
+
+     (defn service-history
+       ^{:doc "Public: the service log of one car." :callable true}
+       [serial]
+       (get (get cars serial) :services))
+
+     (defn withdraw
+       ^{:doc "Owner only: collect delivered-car income, cancellation fees and royalties (held deposits stay)." :callable true}
+       []
+       (when-not (= *caller* owner) (fail :TRUST "Only the owner can withdraw"))
+       (let [amount earned]
+         (def earned 0)
+         (transfer owner amount)
+         amount))
+
+     (defn passport
+       ^{:doc "Public: the passport record of one car, by serial number." :callable true}
+       [serial]
+       (get cars serial))
+
+     (defn registry
+       ^{:doc "Public: every car's passport, keyed by serial number." :callable true}
+       []
+       cars)))
