@@ -212,7 +212,7 @@ export default function App() {
       </div>}
 
       <footer className="muted">
-        Educational demo on a local Convex test network. Not audited. No personal data is stored on-chain.
+        Educational demo on a Convex test network. Not audited. No personal data is stored on-chain.
       </footer>
     </div>
   );

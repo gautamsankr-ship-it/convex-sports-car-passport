@@ -18,6 +18,12 @@ Built and tested on Convex 0.8.x on a local network, and deployed to the public 
 - **Safety:** cancellation with a fee before inspection, a pause switch, end-of-life burn, and no controller (nobody can change the deployed rules).
 - **No personal data on-chain:** owners are addresses only.
 
+## Screenshots
+
+The public passport for car CH-1001, read straight from the Convex test network: price, owner, service history, fuel economy, owner history with the maker's royalty, and downloads in PDF, Excel and CSV.
+
+![Public car passport for CH-1001](docs/screenshots/01-public-passport.png)
+
 ## Start here
 
 Open `notebooks/convex_sports_car_factory_passport.ipynb`. It explains the concepts in plain words, shows how to install Convex for free, and walks through every transaction in tables (scenario, code, output, explanation).
