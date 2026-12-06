@@ -51,7 +51,10 @@ def role_names(env):
 
 def create_app(factory, names=None, demo=False):
     app = FastAPI(title="Sports Car Factory API", version="0.1")
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Hosted front end address(es), comma separated, e.g. ALLOWED_ORIGINS=https://my-site.onrender.com
+    origins += [o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+    app.add_middleware(CORSMiddleware, allow_origins=origins,
                        allow_methods=["GET", "POST"], allow_headers=["*"])
     names = names or {}
 

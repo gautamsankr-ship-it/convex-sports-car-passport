@@ -20,7 +20,7 @@ function DemoOff() {
   return (
     <div className="card">
       <h2>Demo actions are switched off</h2>
-      <p>The public API only reads the chain. To try owner and manufacturer actions on your local test network, stop the API and start it again with demo writes on:</p>
+      <p>This public demo only reads the chain, so it holds no keys and nobody can change anything here. Owner and manufacturer actions are signed by throwaway demo keys, so they only run on your own computer: see the README (Run it yourself). To try them, stop the API and start it again with demo writes on:</p>
       <pre className="plain-text">{`$env:DEMO_WRITES="1"\npython -m uvicorn api:app --port 8000`}</pre>
     </div>
   );

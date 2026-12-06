@@ -27,6 +27,11 @@ def load_env(path=ENV_PATH):
                 if line and not line.startswith("#") and "=" in line:
                     k, v = line.split("=", 1)
                     out[k.strip()] = v.strip()
+    # Hosted deployments have no .env file: take the PUBLIC settings from environment variables.
+    # Seeds (private keys) are never read from the environment, so a hosted API cannot sign.
+    for name in ["FACTORY_ADDRESS", "CONVEX_API"] + [f"{r}_ADDRESS" for r in ROLES]:
+        if name not in out and os.environ.get(name):
+            out[name] = os.environ[name].strip()
     return out
 
 

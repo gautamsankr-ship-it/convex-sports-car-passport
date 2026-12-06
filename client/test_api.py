@@ -77,3 +77,23 @@ def test_demo_routes_when_enabled():
     assert r.status_code == 400 and "lock-in" in r.json()["detail"]
     assert c.post("/demo/owner/list", json={"role": "MAKER", "serial": 1, "price": 5}).status_code == 400
     assert ("list", "JIMMY", 1, 2000) in fake.calls
+
+
+def test_hosted_settings_come_from_environment_without_seeds(monkeypatch):
+    import keys
+    monkeypatch.setenv("FACTORY_ADDRESS", "144")
+    monkeypatch.setenv("CONVEX_API", "https://example.test/api")
+    monkeypatch.setenv("MAKER_ADDRESS", "138")
+    monkeypatch.setenv("MAKER_SEED", "should-never-be-read")
+    env = keys.load_env("no-such-file.env")
+    assert env["FACTORY_ADDRESS"] == "144" and env["MAKER_ADDRESS"] == "138"
+    assert env["CONVEX_API"] == "https://example.test/api"
+    assert "MAKER_SEED" not in env
+
+
+def test_allowed_origins_from_environment(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://demo.example.com/")
+    client = TestClient(create_app(Fake()))
+    r = client.options("/edition", headers={"Origin": "https://demo.example.com",
+                                            "Access-Control-Request-Method": "GET"})
+    assert r.headers.get("access-control-allow-origin") == "https://demo.example.com"
