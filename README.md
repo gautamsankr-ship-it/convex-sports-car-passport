@@ -4,8 +4,10 @@ A smart contract on the [Convex](https://github.com/Convex-Dev/convex) blockchai
 
 Built and tested on Convex 0.8.x on a local network, and deployed to the public Convex test network. **Educational demo: not audited, not for real money.**
 
+> **Live dashboard (read-only):** [car-passport.onrender.com](https://car-passport.onrender.com) shows the real car passport read from the test network, with PDF, Excel and CSV downloads. It runs on free hosting, so **the first load can take a minute or two to wake up**. The Owner and Manufacturer tabs are switched off there because they sign with demo keys that only run on your own computer.
+>
 > **Try it live (no install):** the contract is deployed on the public Convex test network as account **#144**. Browse it in the [test network explorer](https://mikera1337-convex-testnet.hf.space/explorer) (Accounts section).
-> *Note for reviewers: the test network is run by the Convex community on a free host. It can be slow to wake up, may sleep, and may be reset at any time. If the link is unavailable, the notebooks and screenshots in this repository show the same results.*
+> *Note for reviewers: the test network is run by the Convex community on a free host, and the dashboard is on free hosting too. Either can be slow to wake up, may sleep, and the test network may be reset at any time. If the link is unavailable, the notebooks and screenshots in this repository show the same results.*
 
 ## What it does
 
