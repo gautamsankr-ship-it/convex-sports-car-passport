@@ -24,6 +24,14 @@ The public passport for car CH-1001, read straight from the Convex test network:
 
 ![Public car passport for CH-1001](docs/screenshots/01-public-passport.png)
 
+The Owner tab, here as Jimmy (#141): his cars, listing a car for sale (the contract refuses it during the 2-minute demo lock-in), and cars other owners have listed. A 5% royalty goes to the maker on each resale.
+
+![Owner view](docs/screenshots/02-owner-view.png)
+
+The Manufacturer tab: pause or resume the factory, collect income, and move cars through the build stages (only the maker can).
+
+![Manufacturer view](docs/screenshots/03-manufacturer-view.png)
+
 ## Start here
 
 Open `notebooks/convex_sports_car_factory_passport.ipynb`. It explains the concepts in plain words, shows how to install Convex for free, and walks through every transaction in tables (scenario, code, output, explanation).
