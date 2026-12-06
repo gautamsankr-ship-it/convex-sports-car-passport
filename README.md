@@ -58,6 +58,9 @@ Everything is in `client/` and uses only demo keys on a local test network.
 | `translate.py` | Turns raw data into plain English (e.g. insurance expired) |
 | `scenario.py` | Runs a whole car life from Python and checks every rule |
 | `api.py` | Read-only FastAPI service for a front end (`/cars/1`, `/edition`, ...) |
+| `showcase.py` | Adds the showpiece (No. 0) and a second delivered car to a network that already ran `scenario.py` |
+| `add_buyer.py` | Adds an extra demo buyer (Harry) to a test network: keys, funded account, maker approval |
+| `showcase_resale.py` | Car No. 2 is resold, Jimmy to Rob and then Rob to Harry, so the cars have different owners |
 | `export.py` | Downloads: a car passport or the whole edition as PDF, Excel or CSV |
 | `device_sim.py` | Simulated connected-car device sending mileage and fuel |
 
