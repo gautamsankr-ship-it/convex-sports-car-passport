@@ -66,6 +66,9 @@ function CarPage({ car, serial }: { car: CarResponse; serial: number }) {
 
       <div className="grid">
         <Section title="Overview">
+          {p.status === "SHOWPIECE" && (
+            <p className="muted">The manufacturer's showpiece, No. 0. It sits outside the numbered edition, stays with the maker and is not for sale.</p>
+          )}
           <dl>
             {p.money && (<><dt>Price (incl. VAT and delivery)</dt><dd>{fmtNum(p.money.total)}</dd></>)}
             {delivered && (<>
